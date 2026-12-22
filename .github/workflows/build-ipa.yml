@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-15
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
@@ -43,15 +43,20 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 
-      - name: Fetch Metal Shader Converter (if secret URL is set)
+      - name: Fetch Metal Shader Converter
         id: msc
-        if: env.MSC_PKG_URL != ''
         env:
           MSC_PKG_URL: ${{ secrets.MSC_PKG_URL }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p /tmp/msc
-          curl -fsSL "$MSC_PKG_URL" -o "/tmp/msc/Metal_Shader_Converter.pkg"
-          echo "pkg=/tmp/msc/Metal_Shader_Converter.pkg" >> "$GITHUB_OUTPUT"
+          if [ -n "$MSC_PKG_URL" ]; then
+            mkdir -p /tmp/msc
+            curl -fsSL "$MSC_PKG_URL" -o "/tmp/msc/Metal_Shader_Converter.pkg"
+            echo "pkg=/tmp/msc/Metal_Shader_Converter.pkg" >> "$GITHUB_OUTPUT"
+          elif [ ! -f app/Madeira/d3d12/libmetalirconverter.dylib ]; then
+            mkdir -p app/Madeira/d3d12
+            gh release download msc-dylib -p "libmetalirconverter.dylib" -D app/Madeira/d3d12
+          fi
 
       - name: Run host checks (SteamTools)
         run: python3 tests/host/check-steamtools.py --require-swift || python3 tests/host/check-steamtools.py

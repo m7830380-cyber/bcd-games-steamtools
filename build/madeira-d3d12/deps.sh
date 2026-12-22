@@ -38,6 +38,7 @@ _msc_resolve() {
     local pkg="${MADEIRA_MSC_PACKAGE:-$REPO_ROOT/research/GPTK/Metal Shader Converter 4.0 beta 4.pkg}"
     local pkg_sha="7501f6d25dac3d15b34cc3bdab955340d70672699c331fa18fa35984762dab05"
     local ios_lib_sha="502e2fcd1b88dcf7de3e4f794cb834577db961b4089777bc7bbc30d2fe824179"
+    local ios_lib_ipa_sha="bb4df96db924368ea3648c2b9144894a1d8645c60cf3c37282a4b71a4d53585f"
     local mac_sha="cfb74a34127b98f29e7d1dfa1a4622f6276954fb51d235e66f9c535e27591b48"
     local have cand d
 
@@ -48,7 +49,7 @@ _msc_resolve() {
 
     [[ -f "$ios_lib" ]] || { _msc_fail "missing $ios_lib"; return 1; }
     have="$(shasum -a 256 "$ios_lib" | cut -d' ' -f1)"
-    [[ "$have" == "$ios_lib_sha" ]] ||
+    [[ "$have" == "$ios_lib_sha" || "$have" == "$ios_lib_ipa_sha" ]] ||
         { _msc_fail "$ios_lib hash mismatch (expected $ios_lib_sha, found $have)"; return 1; }
     MSC_LIB_IOS="$ios_lib"
 
