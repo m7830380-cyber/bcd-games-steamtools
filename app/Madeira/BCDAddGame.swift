@@ -48,6 +48,15 @@ struct BCDProgramInfo: Equatable {
     }
 }
 
+struct BCDSteamToolsPackageSummary: Identifiable, Equatable {
+    var id: UInt32 { appID }
+    var appID: UInt32
+    var name: String
+    var depotCount: Int
+    var dlcCount: Int
+    var manifestCount: Int
+}
+
 /// What Add a game needs from the engine.
 @MainActor protocol BCDAddGameBackend: AnyObject {
     /// A folder's subfolders and programs (.exe, .bat, .cmd), folders first, by name. "" is drive_c.
@@ -58,6 +67,24 @@ struct BCDProgramInfo: Equatable {
     func add(_ path: String, title: String) throws -> String
     /// Adds every game in drive_c the library lacks; the answer is how many.
     func addEveryGame() async -> Int
+    /// SteamTools / LuaTools support (optional; default no-ops for preview builds).
+    var supportsSteamTools: Bool { get }
+    func listSteamTools() -> [BCDSteamToolsPackageSummary]
+    func importSteamTools(urls: [URL]) throws -> BCDSteamToolsPackageSummary
+    func installSteamTools(appID: UInt32) throws
+    func removeSteamTools(appID: UInt32)
+}
+
+extension BCDAddGameBackend {
+    var supportsSteamTools: Bool { false }
+    func listSteamTools() -> [BCDSteamToolsPackageSummary] { [] }
+    func importSteamTools(urls: [URL]) throws -> BCDSteamToolsPackageSummary {
+        throw BCDGameError("SteamTools import is not available in this build.")
+    }
+    func installSteamTools(appID: UInt32) throws {
+        throw BCDGameError("SteamTools install is not available in this build.")
+    }
+    func removeSteamTools(appID: UInt32) {}
 }
 
 /// Where the screen finds its backend: the app's (BCDAddGameLive, found by its Objective-C name,
@@ -101,6 +128,7 @@ struct BCDAddGame: View {
     @State private var name = ""
     @State private var everyGame: String?
     @State private var busy = false
+    @State private var showingSteamTools = false
     /// Added: waiting for the store to list it.
     @State private var waiting: String?
 
@@ -164,6 +192,9 @@ struct BCDAddGame: View {
         .onChange(of: store.games.map(\.id)) { _, ids in
             if let waiting, ids.contains(waiting) { finish(waiting) }
         }
+        .sheet(isPresented: $showingSteamTools) {
+            BCDSteamToolsView(backend: backend) { showingSteamTools = false }
+        }
     }
 
     // MARK: Header
@@ -214,6 +245,11 @@ struct BCDAddGame: View {
                 row(id: "add.every", symbol: "square.stack.3d.down.right", title: busy ? "Adding…" : "Add every game in drive_c",
                     detail: everyGame ?? "Finds the games in drive_c and adds those your library lacks, each with its main program.",
                     enabled: !busy, run: addEveryGame)
+                if backend?.supportsSteamTools == true {
+                    row(id: "add.steamtools", symbol: "doc.badge.gearshape", title: "Import SteamTools (.lua / .manifest)",
+                        detail: "Add a game from a .lua manifest script and .manifest files, then download via Steam CDN.",
+                        chevron: true, enabled: !busy) { showingSteamTools = true }
+                }
             }
             BCDEyebrow(text: "drive_c").padding(.top, 10).padding(.leading, 4)
         }

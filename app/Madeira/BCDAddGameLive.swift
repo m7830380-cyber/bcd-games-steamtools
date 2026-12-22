@@ -100,4 +100,45 @@ import Foundation
             BCDLibraryImport.run { added in done.resume(returning: added) }
         }
     }
+
+    var supportsSteamTools: Bool { true }
+
+    func listSteamTools() -> [BCDSteamToolsPackageSummary] {
+        SteamToolsService.shared.packages.map { pkg in
+            let manifestCount = pkg.depots.values.filter { $0.manifestGID != nil }.count
+            return BCDSteamToolsPackageSummary(
+                appID: pkg.baseAppID,
+                name: pkg.name ?? "App \(pkg.baseAppID)",
+                depotCount: pkg.depots.count,
+                dlcCount: pkg.dlcAppIDs.count,
+                manifestCount: manifestCount
+            )
+        }
+    }
+
+    func importSteamTools(urls: [URL]) throws -> BCDSteamToolsPackageSummary {
+        guard let luaURL = urls.first(where: { $0.pathExtension.lowercased() == "lua" }) else {
+            throw BCDGameError("Select at least one .lua file.")
+        }
+        let manifests = urls.filter { $0.pathExtension.lowercased() == "manifest" }
+        let pkg = try SteamToolsService.shared.importPackage(luaURL: luaURL, manifestURLs: manifests)
+        return BCDSteamToolsPackageSummary(
+            appID: pkg.baseAppID,
+            name: pkg.name ?? "App \(pkg.baseAppID)",
+            depotCount: pkg.depots.count,
+            dlcCount: pkg.dlcAppIDs.count,
+            manifestCount: pkg.depots.values.filter { $0.manifestGID != nil }.count
+        )
+    }
+
+    func installSteamTools(appID: UInt32) throws {
+        guard let pkg = SteamToolsService.shared.package(for: appID) else {
+            throw BCDGameError("Imported package for App \(appID) not found.")
+        }
+        SteamOwnedLibrary.shared.installFromLuaTools(pkg)
+    }
+
+    func removeSteamTools(appID: UInt32) {
+        SteamToolsService.shared.removePackage(appID: appID)
+    }
 }

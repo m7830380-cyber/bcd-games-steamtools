@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Build BCD IPA (GitHub Actions)
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_checks:
+        description: "Run make check after building"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-ipa.yml"
+      - "app/**"
+      - "build/**"
+      - "mk/**"
+      - "tools/**"
+      - "tests/**"
+      - "docs/local-build/BUILD-NUMBER"
+
+concurrency:
+  group: build-ipa
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Select newest Xcode
+        shell: bash
+        run: |
+          NEWEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$NEWEST" ]; then
+            sudo xcode-select -s "$NEWEST/Contents/Developer"
+            echo "Selected $NEWEST"
+          fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Fetch Metal Shader Converter (if secret URL is set)
+        id: msc
+        if: env.MSC_PKG_URL != ''
+        env:
+          MSC_PKG_URL: ${{ secrets.MSC_PKG_URL }}
+        run: |
+          mkdir -p /tmp/msc
+          curl -fsSL "$MSC_PKG_URL" -o "/tmp/msc/Metal_Shader_Converter.pkg"
+          echo "pkg=/tmp/msc/Metal_Shader_Converter.pkg" >> "$GITHUB_OUTPUT"
+
+      - name: Run host checks (SteamTools)
+        run: python3 tests/host/check-steamtools.py --require-swift || python3 tests/host/check-steamtools.py
+
+      - name: Build components (make steps)
+        run: |
+          if [ -n "${{ steps.msc.outputs.pkg }}" ]; then
+            make steps MSC_PKG="${{ steps.msc.outputs.pkg }}"
+          else
+            make steps
+          fi
+
+      - name: Archive unsigned IPA
+        run: |
+          OUT=build/out
+          ARCHIVE="$OUT/Madeira.xcarchive"
+          LOG=build/logs/archive.log
+          mkdir -p "$OUT" build/logs
+          rm -rf "$ARCHIVE"
+          N=$(grep -v '^#' docs/local-build/BUILD-NUMBER | tr -d '[:space:]')
+          xcodebuild -project app/Madeira.xcodeproj -scheme Madeira -sdk iphoneos -configuration Debug \
+            -destination 'generic/platform=iOS' -derivedDataPath build/xcode-derived \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="0.1.$N" CURRENT_PROJECT_VERSION="$N" \
+            MADEIRA_COMMIT="$(git rev-parse HEAD)" MADEIRA_BUILT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            archive -archivePath "$ARCHIVE" > "$LOG" 2>&1 || {
+              grep -E "error:|Undefined symbol|^ld: " "$LOG" | head -40
+              exit 1
+            }
+          mkdir -p "$OUT/ipa/Payload"
+          ditto "$ARCHIVE/Products/Applications/Madeira.app" "$OUT/ipa/Payload/Madeira.app"
+          (cd "$OUT/ipa" && zip -qry "../BCD-0.1.$N-unsigned.ipa" Payload)
+          rm -rf "$OUT/ipa"
+          python3 tools/build-spatial-audio.py --ipa "$OUT/BCD-0.1.$N-unsigned.ipa"
+
+      - name: Run full make check
+        if: inputs.run_checks == true
+        run: make check
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: BCD-unsigned-ipa
+          path: build/out/*.ipa
+          if-no-files-found: error
+
+      - name: Upload build logs
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-logs
+          path: build/logs/**
+          if-no-files-found: ignore

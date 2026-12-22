@@ -134,6 +134,7 @@ final class DepotDownloader {
     func install(_ app: SteamAppInfo, steamApps: URL,
                  ownedDepots: @escaping () async -> Set<UInt32>? = { nil },
                  dlc: SteamDLCRequest = .none,
+                 depotOverrides: [UInt32: SteamToolsDepotOverride] = [:],
                  progress report: @escaping (SteamDownloadProgress) -> Void) async throws -> URL {
         // BCD DLC (BCDSteamDLC/): taking DLC away needs no download at all.
         if dlc.removalOnly { return try await removeDLCOnly(app, steamApps: steamApps, request: dlc) }
@@ -189,9 +190,10 @@ final class DepotDownloader {
         var accountID: UInt64 = 0
         for depot in depots {
             try Task.checkCancellation()
-            guard let gid = depot.manifestID(app.branch) else { continue }
+            let override = depotOverrides[depot.depotID]
+            guard let gid = override?.manifestGID ?? depot.manifestID(app.branch) else { continue }
             // BCD DLC: a DLC depot Steam gives no key for is left out; it never fails the game's install.
-            if let dlcID = depot.dlcAppID {
+            if override?.key == nil, let dlcID = depot.dlcAppID {
                 guard let issued = try await dlcDepotKey(depotID: depot.depotID, appID: app.appID, dlcAppID: dlcID) else {
                     dlcRefused.insert(dlcID)
                     continue
@@ -199,18 +201,22 @@ final class DepotDownloader {
                 dlcKeyApps[depot.depotID] = issued.appID
             }
             var key: Data
-            do {
-                key = try await depotKey(depotID: depot.depotID, appID: dlcKeyApps[depot.depotID] ?? app.appID)
-            } catch SteamError.depotKeyNotFound(let refused) {
-                // A depot Steam refuses AND the account's licenses do not
-                // include is content this account does not own (another
-                // edition, extra content): it is left out. Any other refusal
-                // still fails.
-                if let owned = await ownedDepots(), !owned.isEmpty, !owned.contains(refused) {
-                    licenseSkipped.append(refused)
-                    continue
+            if let overrideKey = override?.key {
+                key = overrideKey
+            } else {
+                do {
+                    key = try await depotKey(depotID: depot.depotID, appID: dlcKeyApps[depot.depotID] ?? app.appID)
+                } catch SteamError.depotKeyNotFound(let refused) {
+                    // A depot Steam refuses AND the account's licenses do not
+                    // include is content this account does not own (another
+                    // edition, extra content): it is left out. Any other refusal
+                    // still fails.
+                    if let owned = await ownedDepots(), !owned.isEmpty, !owned.contains(refused) {
+                        licenseSkipped.append(refused)
+                        continue
+                    }
+                    throw SteamError.depotKeyNotFound(refused)
                 }
-                throw SteamError.depotKeyNotFound(refused)
             }
             if session.steamID != 0 { accountID = session.steamID }
             var contentAppID = dlcKeyApps[depot.depotID] ?? (!app.freeToDownload ? (depot.fromApp ?? app.appID) : app.appID)
@@ -219,7 +225,8 @@ final class DepotDownloader {
             do {
                 manifest = try await fetchManifest(depotID: depot.depotID, appID: contentAppID,
                                                    manifestGID: gid, key: key, hosts: hosts,
-                                                   branch: depot.hasOwnManifest(app.branch) ? app.branch : nil)
+                                                   branch: depot.hasOwnManifest(app.branch) ? app.branch : nil,
+                                                   localManifestData: override?.localManifestData)
             } catch SteamError.contentRefused(let status) where
                 (status == 401 || status == 403) && depot.dlcAppID == nil && !app.freeToDownload &&
                 app.branch == SteamAppInfo.publicBranch && depot.fromApp == contentAppID && contentAppID != app.appID {
@@ -233,7 +240,8 @@ final class DepotDownloader {
                 SteamLog.event("[steam-depot] shared-context depot=\(depot.depotID) from=\(contentAppID) app=\(app.appID)")
                 contentAppID = app.appID
                 manifest = try await fetchManifest(depotID: depot.depotID, appID: contentAppID,
-                                                   manifestGID: gid, key: key, hosts: hosts, requireRequestCode: true)
+                                                   manifestGID: gid, key: key, hosts: hosts, requireRequestCode: true,
+                                                   localManifestData: override?.localManifestData)
             }
             var auth: [String: String] = [:]
             for host in pool {
@@ -1049,7 +1057,20 @@ final class DepotDownloader {
     }
 
     func fetchManifest(depotID: UInt32, appID: UInt32, manifestGID: UInt64,
-                       key: Data, hosts: [String], branch: String? = nil, requireRequestCode: Bool = false) async throws -> DepotManifest {
+                       key: Data, hosts: [String], branch: String? = nil, requireRequestCode: Bool = false,
+                       localManifestData: Data? = nil) async throws -> DepotManifest {
+        if let localManifestData {
+            let parseStarted = Date()
+            let depotCache = depotCache
+            let manifest = try await Task.detached(priority: .userInitiated) {
+                let (manifest, payload) = try Self.parseManifestKeepingPayload(localManifestData, depotID: depotID, manifestGID: manifestGID, key: key)
+                Self.keepForValve(manifest, payload: payload, depotID: depotID, manifestGID: manifestGID, depotCache: depotCache)
+                return manifest
+            }.value
+            manifestStats.cached += 1
+            manifestStats.parseSeconds += Date().timeIntervalSince(parseStarted)
+            return manifest
+        }
         let cacheFolder = manifestCacheFolder
         let cacheFile = cacheFolder?.appendingPathComponent(Self.manifestCacheName(depotID: depotID, manifestGID: manifestGID, key: key))
         if !requireRequestCode, let cacheFile, FileManager.default.fileExists(atPath: cacheFile.path) {

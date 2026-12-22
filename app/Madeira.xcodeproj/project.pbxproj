@@ -109,6 +109,9 @@
 		A1000DA2 /* BCDSteamDLC/BCDSteamDLCDownload.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000DA2 /* BCDSteamDLCDownload.swift */; };
 		A1000DA3 /* BCDSteamDLC/BCDSteamDLCService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000DA3 /* BCDSteamDLCService.swift */; };
 		A1000DA4 /* BCDSteamDLC/BCDGamePageLiveDLC.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000DA4 /* BCDGamePageLiveDLC.swift */; };
+		A1000DB1 /* BCDSteamTools/LuaManifestParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000DB1 /* LuaManifestParser.swift */; };
+		A1000DB2 /* BCDSteamTools/SteamToolsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000DB2 /* SteamToolsService.swift */; };
+		A1000DB3 /* BCDSteamTools/BCDSteamToolsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000DB3 /* BCDSteamToolsView.swift */; };
 		A1000C70 /* BCDGameVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000C70 /* BCDGameVersion.swift */; };
 		A1000C71 /* BCDSteamBranches/BCDGamePageLiveVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000C71 /* BCDGamePageLiveVersion.swift */; };
 		A1000C80 /* BCDWorkshop.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000C80 /* BCDWorkshop.swift */; };
@@ -646,6 +649,9 @@
 		A2000DA2 /* BCDSteamDLCDownload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BCDSteamDLC/BCDSteamDLCDownload.swift"; sourceTree = "<group>"; };
 		A2000DA3 /* BCDSteamDLCService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BCDSteamDLC/BCDSteamDLCService.swift"; sourceTree = "<group>"; };
 		A2000DA4 /* BCDGamePageLiveDLC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BCDSteamDLC/BCDGamePageLiveDLC.swift"; sourceTree = "<group>"; };
+		A2000DB1 /* LuaManifestParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BCDSteamTools/LuaManifestParser.swift"; sourceTree = "<group>"; };
+		A2000DB2 /* SteamToolsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BCDSteamTools/SteamToolsService.swift"; sourceTree = "<group>"; };
+		A2000DB3 /* BCDSteamToolsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BCDSteamTools/BCDSteamToolsView.swift"; sourceTree = "<group>"; };
 		A2000C70 /* BCDGameVersion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BCDGameVersion.swift; sourceTree = "<group>"; };
 		A2000C71 /* BCDGamePageLiveVersion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BCDSteamBranches/BCDGamePageLiveVersion.swift"; sourceTree = "<group>"; };
 		A2000C80 /* BCDWorkshop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BCDWorkshop.swift; sourceTree = "<group>"; };
@@ -1263,6 +1269,9 @@
 				A2000DA2 /* BCDSteamDLCDownload.swift */,
 				A2000DA3 /* BCDSteamDLCService.swift */,
 				A2000DA4 /* BCDGamePageLiveDLC.swift */,
+				A2000DB1 /* LuaManifestParser.swift */,
+				A2000DB2 /* SteamToolsService.swift */,
+				A2000DB3 /* BCDSteamToolsView.swift */,
 				A2000C70 /* BCDGameVersion.swift */,
 				A2000C71 /* BCDGamePageLiveVersion.swift */,
 				A2000C80 /* BCDWorkshop.swift */,
@@ -1991,6 +2000,9 @@
 				A1000DA2 /* BCDSteamDLC/BCDSteamDLCDownload.swift in Sources */,
 				A1000DA3 /* BCDSteamDLC/BCDSteamDLCService.swift in Sources */,
 				A1000DA4 /* BCDSteamDLC/BCDGamePageLiveDLC.swift in Sources */,
+				A1000DB1 /* BCDSteamTools/LuaManifestParser.swift in Sources */,
+				A1000DB2 /* BCDSteamTools/SteamToolsService.swift in Sources */,
+				A1000DB3 /* BCDSteamTools/BCDSteamToolsView.swift in Sources */,
 				A1000C70 /* BCDGameVersion.swift in Sources */,
 				A1000C71 /* BCDSteamBranches/BCDGamePageLiveVersion.swift in Sources */,
 				A1000C80 /* BCDWorkshop.swift in Sources */,

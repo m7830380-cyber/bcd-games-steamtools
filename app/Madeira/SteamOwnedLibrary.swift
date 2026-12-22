@@ -317,6 +317,7 @@ final class SteamOwnedLibrary: ObservableObject {
     }
     @Published private(set) var downloads: [Int: Download] = [:]
     private var queue: [Int] = []
+    private var pendingLuaPackages: [Int: LuaAppPackage] = [:]
     private var active: (id: Int, task: Task<Void, Never>)?
     /// A game session runs: downloads wait, and the Steam connection stays closed.
     private var inSession = false
@@ -1613,6 +1614,13 @@ final class SteamOwnedLibrary: ObservableObject {
         pump()
     }
 
+    /// Installs or updates a game using a SteamTools `.lua` + `.manifest` package.
+    func installFromLuaTools(_ pkg: LuaAppPackage, library: String? = nil) {
+        let appID = Int(pkg.baseAppID)
+        pendingLuaPackages[appID] = pkg
+        install(appID, library: library)
+    }
+
     func pause(_ appID: Int) {
         resumeAfterBackgroundIDs.removeAll { $0 == appID }
         if let current = active, current.id == appID {
@@ -1719,8 +1727,27 @@ final class SteamOwnedLibrary: ObservableObject {
             if let name = ExternalDrives.driveName(library: library), !ExternalDrives.isConnected(name) {
                 throw SteamDriveMissing(name: name)
             }
-            guard var info = try await fetcher.fetchInstallInfo(appID: UInt32(appID)) else {
+            let luaPkg = pendingLuaPackages[appID]
+            var info: SteamAppInfo
+            if let fetched = try? await fetcher.fetchInstallInfo(appID: UInt32(appID)) {
+                info = fetched
+            } else if let luaPkg {
+                info = SteamAppInfo(appID: luaPkg.baseAppID, name: luaPkg.name ?? "App \(appID)",
+                                    installDir: "app_\(appID)", oslist: "windows")
+            } else {
                 throw SteamError.appInfoNotFound(UInt32(appID))
+            }
+            if let luaPkg {
+                for entry in luaPkg.sortedDepots {
+                    if let idx = info.depots.firstIndex(where: { $0.depotID == entry.depotID }) {
+                        if let gid = entry.manifestGID { info.depots[idx].manifests[info.branch] = gid }
+                    } else if let gid = entry.manifestGID {
+                        var depot = SteamAppInfo.DepotInfo(depotID: entry.depotID)
+                        depot.oslist = "windows"
+                        depot.manifests[info.branch] = gid
+                        info.depots.append(depot)
+                    }
+                }
             }
             // madeira-bcd (2026-10-22): env.MADEIRA_STEAM_CHUNK_SHA1 = 1 refuses a chunk whose SHA-1 differs from the manifest's;
             // off (the default), such a chunk is only logged (ChunkDigestCheck in DepotDownloader.swift).
@@ -1730,19 +1757,27 @@ final class SteamOwnedLibrary: ObservableObject {
             downloader.directoryFallback = SteamSignIn.flag("MADEIRA_STEAM_CDN_FALLBACK", default: true)
             // The version the player picked (SteamBranch, Options › Version): the public build unless a beta was chosen; a beta's code is
             // checked with Steam again. Nothing is asked of Steam for the public build.
-            try await fetcher.applyBranch(&info, branch: branchToDownload(appID), code: SteamBranch.code(appID))
+            if luaPkg == nil {
+                try await fetcher.applyBranch(&info, branch: branchToDownload(appID), code: SteamBranch.code(appID))
+            }
             let steamApps = try ExternalDrives.nativeURL(library, write: true)
             let common = try ExternalDrives.nativeURL(library + "/common", write: true)
             _ = try ExternalDrives.nativeURL(library + "/common/" + SteamInstallFiles.safeFolderName(info.installDir.isEmpty ? "app_\(appID)" : info.installDir), write: true)
             _ = try ExternalDrives.nativeURL(library + "/downloading/\(appID)", write: true)
             try FileManager.default.createDirectory(at: common, withIntermediateDirectories: true)
-            SteamLog.event("[steam-depot] install app=\(appID) library=\(library)")
-            let dlcRequest = await dlc.request(for: info, steamApps: steamApps)
+            SteamLog.event("[steam-depot] install app=\(appID) library=\(library) lua=\(luaPkg != nil ? 1 : 0)")
+            let dlcRequest = luaPkg == nil ? await dlc.request(for: info, steamApps: steamApps) : .none
+            let overrides = luaPkg.map { SteamToolsService.shared.depotOverrides(for: $0) } ?? [:]
             let folder = try await downloader.install(info, steamApps: steamApps,
                                                       ownedDepots: { [weak self] in try? await self?.fetcher.ownedDepotIDs() },
-                                                      dlc: dlcRequest) { [weak self] progress in
+                                                      dlc: dlcRequest,
+                                                      depotOverrides: overrides) { [weak self] progress in
                 self?.downloads[appID]?.progress = progress
                 SteamDownloadBackground.shared.progress(progress)
+            }
+            if let luaPkg {
+                try? SteamToolsService.shared.writeSteamSettings(for: luaPkg, into: folder)
+                pendingLuaPackages.removeValue(forKey: appID)
             }
             downloads[appID] = nil
             // A new library on a drive is listed for Dock and Valve's client.
