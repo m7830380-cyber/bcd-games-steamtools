@@ -161,9 +161,11 @@ extension UIApplication {
 /// so TV mode works on iOS 27 SDK builds while keeping `Info.plist` for iOS 18–26.
 struct BCDTVAccessoryBridge: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
+        #if compiler(>=6.3)
         if #available(iOS 27.0, *) {
             return BCDTVAccessoryController()
         }
+        #endif
         let vc = UIViewController()
         vc.view.isHidden = true
         vc.view.isUserInteractionEnabled = false
@@ -171,18 +173,23 @@ struct BCDTVAccessoryBridge: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
+        #if compiler(>=6.3)
         if #available(iOS 27.0, *), let controller = uiViewController as? BCDTVAccessoryController {
             controller.syncAccessoryState()
         }
+        #endif
     }
 
     static func dismantleUIViewController(_ uiViewController: UIViewController, coordinator: ()) {
+        #if compiler(>=6.3)
         if #available(iOS 27.0, *), let controller = uiViewController as? BCDTVAccessoryController {
             controller.teardown()
         }
+        #endif
     }
 }
 
+#if compiler(>=6.3)
 @available(iOS 27.0, *)
 private final class BCDTVAccessoryController: UIViewController {
     private var registration: UISceneAccessoryRegistration?
@@ -232,3 +239,4 @@ private final class BCDTVAccessoryController: UIViewController {
         }
     }
 }
+#endif
