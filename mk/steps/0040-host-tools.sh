@@ -5,7 +5,7 @@
 set -eo pipefail
 xcodebuild -version
 xcrun --sdk iphoneos --show-sdk-path
-for f in bison llvm lld llvm@22 ninja meson cabextract msitools; do
+for f in bison llvm lld llvm@22 ninja meson cabextract msitools uv; do
     brew list --versions "$f" >/dev/null || brew install "$f"
 done
 if [ ! -x "$MINGW_DIR/bin/arm64ec-w64-mingw32-clang++" ]; then
